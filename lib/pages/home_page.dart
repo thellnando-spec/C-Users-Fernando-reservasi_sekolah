@@ -1,7 +1,4 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 import '../widgets/custom_button.dart';
 
@@ -21,21 +18,18 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
 
-  final String baseUrl = 'http://localhost/reservasi_api';
-
   final purposeController = TextEditingController();
 
-  List<Map<String, dynamic>> facilities = [];
-  List<Map<String, dynamic>> reservations = [];
+  // DATA FASILITAS LOKAL
+  final List<Map<String, dynamic>> facilities = [
+    {'id': 'F001', 'nama_fasilitas': 'Lapangan'},
+    {'id': 'F002', 'nama_fasilitas': 'Ruang Kelas'},
+    {'id': 'F003', 'nama_fasilitas': 'Lab Komputer'},
+    {'id': 'F004', 'nama_fasilitas': 'Perpustakaan'},
+  ];
 
-  bool loadingFacilities = true;
-  bool loadingReservations = true;
-  bool submitting = false;
-
-  String selectedFacility = '';
-  String selectedFacilityName = '';
-  String selectedDate = '';
-  String selectedTime = '08:00';
+  // DATA RIWAYAT RESERVASI LOKAL
+  final List<Map<String, dynamic>> reservations = [];
 
   final List<IconData> icons = [
     Icons.sports_basketball,
@@ -44,12 +38,12 @@ class _HomePageState extends State<HomePage> {
     Icons.local_library,
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    fetchFacilities();
-    fetchReservations();
-  }
+  bool submitting = false;
+
+  String selectedFacility = 'F001';
+  String selectedFacilityName = 'Lapangan';
+  String selectedDate = '';
+  String selectedTime = '08:00';
 
   @override
   void dispose() {
@@ -57,71 +51,8 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  // MENGAMBIL DATA FASILITAS
-  Future<void> fetchFacilities() async {
-    try {
-      final response = await http.get(Uri.parse('$baseUrl/fasilitas.php'));
-
-      final result = jsonDecode(response.body);
-
-      if (response.statusCode == 200 && result['success'] == true) {
-        final List data = result['data'];
-
-        if (!mounted) return;
-
-        setState(() {
-          facilities = List<Map<String, dynamic>>.from(data);
-
-          if (facilities.isNotEmpty) {
-            selectedFacility = facilities.first['id'].toString();
-            selectedFacilityName = facilities.first['nama_fasilitas']
-                .toString();
-          }
-
-          loadingFacilities = false;
-        });
-      } else {
-        throw Exception('Gagal mengambil fasilitas');
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => loadingFacilities = false);
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Gagal memuat fasilitas!')));
-    }
-  }
-
-  // MENGAMBIL RIWAYAT RESERVASI
-  Future<void> fetchReservations() async {
-    try {
-      final response = await http.get(
-        Uri.parse(
-          '$baseUrl/reservasi.php?nis=${Uri.encodeComponent(widget.nis)}',
-        ),
-      );
-
-      final result = jsonDecode(response.body);
-
-      if (response.statusCode == 200 && result['success'] == true) {
-        if (!mounted) return;
-
-        setState(() {
-          reservations = List<Map<String, dynamic>>.from(result['data']);
-          loadingReservations = false;
-        });
-      } else {
-        throw Exception('Gagal mengambil riwayat');
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => loadingReservations = false);
-    }
-  }
-
-  // MENGIRIM RESERVASI KE DATABASE
-  Future<void> submitReservation() async {
+  // MENYIMPAN RESERVASI KE ARRAY LOKAL
+  void submitReservation() {
     if (selectedFacility.isEmpty ||
         selectedDate.isEmpty ||
         purposeController.text.trim().isEmpty) {
@@ -133,57 +64,31 @@ class _HomePageState extends State<HomePage> {
 
     if (submitting) return;
 
-    setState(() => submitting = true);
+    setState(() {
+      submitting = true;
 
-    try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/reservasi.php'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'nis': widget.nis,
-          'fasilitas': selectedFacilityName,
-          'tanggal': selectedDate,
-          'jam': selectedTime,
-          'keperluan': purposeController.text.trim(),
-        }),
-      );
+      reservations.insert(0, {
+        'nis': widget.nis,
+        'nama_fasilitas': selectedFacilityName,
+        'tanggal': selectedDate,
+        'waktu_mulai': selectedTime,
+        'keperluan': purposeController.text.trim(),
+        'status': 'Menunggu',
+      });
 
-      final result = jsonDecode(response.body);
+      purposeController.clear();
+      selectedDate = '';
+      selectedIndex = 2;
 
-      if (!mounted) return;
+      submitting = false;
+    });
 
-      if (response.statusCode == 200 && result['success'] == true) {
-        purposeController.clear();
-
-        setState(() {
-          selectedDate = '';
-          selectedIndex = 2;
-        });
-
-        await fetchReservations();
-
-        if (!mounted) return;
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Reservasi berhasil disimpan ke database!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result['message'] ?? 'Reservasi gagal!')),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal terhubung ke server!')),
-      );
-    } finally {
-      if (mounted) setState(() => submitting = false);
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Reservasi berhasil dibuat!'),
+        backgroundColor: Colors.green,
+      ),
+    );
   }
 
   @override
@@ -209,7 +114,6 @@ class _HomePageState extends State<HomePage> {
         selectedIndex: selectedIndex,
         onDestinationSelected: (index) {
           setState(() => selectedIndex = index);
-          if (index == 2) fetchReservations();
         },
         indicatorColor: cream,
         destinations: const [
@@ -292,61 +196,56 @@ class _HomePageState extends State<HomePage> {
 
           const SizedBox(height: 15),
 
-          if (loadingFacilities)
-            const Center(child: CircularProgressIndicator())
-          else if (facilities.isEmpty)
-            const Text('Belum ada fasilitas tersedia.')
-          else
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: facilities.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.25,
-              ),
-              itemBuilder: (context, index) {
-                final facility = facilities[index];
-                final name = facility['nama_fasilitas'].toString();
-
-                return InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () {
-                    setState(() {
-                      selectedFacility = facility['id'].toString();
-                      selectedFacilityName = name;
-                      selectedIndex = 1;
-                    });
-                  },
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          icons[index % icons.length],
-                          color: orange,
-                          size: 40,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: navy,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: facilities.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 1.25,
             ),
+            itemBuilder: (context, index) {
+              final facility = facilities[index];
+              final name = facility['nama_fasilitas'].toString();
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () {
+                  setState(() {
+                    selectedFacility = facility['id'].toString();
+                    selectedFacilityName = name;
+                    selectedIndex = 1;
+                  });
+                },
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        icons[index % icons.length],
+                        color: orange,
+                        size: 40,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: navy,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
 
           const SizedBox(height: 25),
 
@@ -384,35 +283,29 @@ class _HomePageState extends State<HomePage> {
           const Text('Pilih Fasilitas'),
           const SizedBox(height: 10),
 
-          if (loadingFacilities)
-            const CircularProgressIndicator()
-          else
-            DropdownButtonFormField<String>(
-              initialValue:
-                  facilities.any((f) => f['id'].toString() == selectedFacility)
-                  ? selectedFacility
-                  : null,
-              decoration: fieldDecoration(),
-              hint: const Text('Pilih fasilitas'),
-              items: facilities.map((facility) {
-                return DropdownMenuItem<String>(
-                  value: facility['id'].toString(),
-                  child: Text(facility['nama_fasilitas'].toString()),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    selectedFacility = value;
-                    selectedFacilityName = facilities
-                        .firstWhere(
-                          (f) => f['id'].toString() == value,
-                        )['nama_fasilitas']
-                        .toString();
-                  });
-                }
-              },
-            ),
+          DropdownButtonFormField<String>(
+            initialValue: selectedFacility,
+            decoration: fieldDecoration(),
+            hint: const Text('Pilih fasilitas'),
+            items: facilities.map((facility) {
+              return DropdownMenuItem<String>(
+                value: facility['id'].toString(),
+                child: Text(facility['nama_fasilitas'].toString()),
+              );
+            }).toList(),
+            onChanged: (value) {
+              if (value != null) {
+                setState(() {
+                  selectedFacility = value;
+                  selectedFacilityName = facilities
+                      .firstWhere(
+                        (f) => f['id'].toString() == value,
+                      )['nama_fasilitas']
+                      .toString();
+                });
+              }
+            },
+          ),
 
           const SizedBox(height: 20),
 
@@ -517,9 +410,7 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 20),
 
-          if (loadingReservations)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
-          else if (reservations.isEmpty)
+          if (reservations.isEmpty)
             const Expanded(
               child: Center(
                 child: Column(

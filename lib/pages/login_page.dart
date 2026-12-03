@@ -1,13 +1,20 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 import 'home_page.dart';
 
 const Color orange = Color(0xFFF28C28);
 const Color navy = Color(0xFF18345C);
 const Color cream = Color(0xFFFFF3E5);
+
+// Data akun lokal
+final List<Map<String, String>> users = [
+  {
+    'nis': '123456',
+    'password': '12345678',
+    'nama': 'Siswa Demo',
+    'role': 'siswa',
+  },
+];
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -23,7 +30,7 @@ class _LoginPageState extends State<LoginPage> {
   bool isLoading = false;
   bool obscurePassword = true;
 
-  Future<void> login() async {
+  void login() {
     final nis = nisController.text.trim();
     final password = passwordController.text;
 
@@ -36,48 +43,26 @@ class _LoginPageState extends State<LoginPage> {
 
     setState(() => isLoading = true);
 
-    try {
-      final response = await http.post(
-        Uri.parse('http://localhost/reservasi_api/login.php'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'nis': nis, 'password': password}),
+    // Memeriksa akun dari array lokal
+    final user = users.firstWhere(
+      (account) => account['nis'] == nis && account['password'] == password,
+      orElse: () => {},
+    );
+
+    if (!mounted) return;
+
+    if (user.isNotEmpty) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => HomePage(nis: nis)),
       );
-
-      final result = jsonDecode(response.body);
-
-      if (!mounted) return;
-
-      if (result['success'] == true) {
-        final user = result['user'];
-
-        if (user['role'] == 'admin') {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Login admin sementara dinonaktifkan'),
-            ),
-          );
-        } else {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => HomePage(nis: nis)),
-          );
-        }
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result['message'] ?? 'Login gagal')),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal terhubung ke server')),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => isLoading = false);
-      }
+    } else {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('NIS atau password salah')));
     }
+
+    setState(() => isLoading = false);
   }
 
   @override
